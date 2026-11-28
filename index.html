@@ -1,43 +1,301 @@
 <!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Тестовая страница</title>
-  <style>
-    body {
-      margin: 0;
-      padding: clamp(1.5rem, 8vw, 6rem) 1.5rem;
-      background: #f4f7fb;
-      color: #182333;
-      font: 1rem/1.6 system-ui, sans-serif;
-    }
-
-    main {
-      max-width: 40rem;
-      margin: 0 auto;
-      padding: clamp(1.25rem, 5vw, 3rem);
-      background: #fff;
-      border: 1px solid #dce4ee;
-      border-radius: 1rem;
-    }
-
-    h1 {
-      margin: 0 0 1rem;
-      font-size: clamp(2rem, 6vw, 3rem);
-      line-height: 1.15;
-    }
-
-    p:last-child {
-      margin-bottom: 0;
-    }
-  </style>
+<meta charset="utf-8">
+<!-- Масштаб страницы запрещён: на джойстиках двойной тап и щипок приближали
+     бы игру посреди боя. Кадр и так растягивается под окно сам. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>AzureStars</title>
+<link rel="stylesheet" href="./styles/fonts.css">
+<link rel="stylesheet" href="./styles/game.css">
+<script type="importmap">
+{
+  "imports": {
+    "@as/": "./src/"
+  }
+}
+</script>
 </head>
 <body>
-  <main>
-    <h1>Тестовая страница</h1>
-    <p>Привет! Это простой сайт на HTML.</p>
-    <p>Этот текст помогает проверить, как выглядят абзацы на большом экране и на телефоне.</p>
-  </main>
+  <canvas id="game" tabindex="0"></canvas>
+
+  <!-- «Поверни телефон». Кадр игры горизонтальный, и в портретной ориентации
+       он сжался бы в полоску в полэкрана — поэтому не попытка уместить,
+       а просьба повернуть. Показывает его CSS (game.css, #rotate): бой при
+       этом идёт дальше, паузы в игре нет нигде. -->
+  <div id="rotate" aria-live="polite">
+    <div class="rotate-phone"><i></i></div>
+    <b>ПОВЕРНИ ТЕЛЕФОН</b>
+    <span>Арена горизонтальная — держи экран боком</span>
+  </div>
+  <canvas id="bg"></canvas>
+
+  <!-- Вся мета-игра живёт в том же кадре 1200x675, что и бой: экраны не
+       растекаются по окну, а масштабируются целиком одной сценой. Редактор
+       карт из неё нарочно вынесен — он инструмент во весь экран, как и матч. -->
+  <div id="stage">
+  <!-- Домашний экран живёт в фиксированном кадре 1200×675 и масштабируется
+       целиком: композиция остаётся игровой, а не превращается в веб-страницу. -->
+  <section id="s-home" class="screen hidden">
+    <div class="home-frame hub" id="homeFrame">
+      <!-- Углы: кто ты и где на пути — слева, кошелёк и меню — справа.
+           Код комнаты встаёт в ту же строку, пока ты в ней (ui/party.js). -->
+      <button class="hub-prof hub-plate" data-go="profile" aria-label="Открыть профиль">
+        <span class="hub-ava" id="homeAvatar"></span>
+        <b id="homeBrandName">ИГРОК</b>
+      </button>
+      <button class="hub-road hub-plate" data-go="trophies" aria-label="Путь к славе">
+        <span class="hub-road-l">
+          <span class="hub-road-top"><span data-icon="trophy"></span><b id="homeTotal">0</b></span>
+          <span class="hub-bar"><i id="homeTrophyProgress"></i><span id="homeTrophyCount"></span></span>
+        </span>
+        <span class="hub-road-r" data-icon="box"></span>
+        <span class="road-badge" id="homeRoadBadge" hidden></span>
+      </button>
+      <div class="hub-code" id="homeCode" hidden></div>
+      <div class="hub-say" id="homeSay" hidden></div>
+
+      <div class="home-purse" id="homePurse"></div>
+      <button class="hub-plate hub-menu" id="menuToggle"
+              aria-label="Открыть меню" aria-expanded="false"></button>
+
+      <!-- Плитки: значок говорит сам, подпись — одно слово. Задания живут
+           в Azure Pass, полигон — в боковом меню. -->
+      <div class="hub-side hub-side--l">
+        <button class="hub-tile hub-plate" data-go="shop" data-hub="shop">
+          <span class="hub-label">МАГАЗИН</span><span class="road-badge" id="homeShopBadge" hidden>!</span></button>
+        <button class="hub-tile hub-plate" data-go="heroes" data-hub="heroes">
+          <span class="hub-label">БОЙЦЫ</span><span class="road-badge road-badge--green" id="homeHeroesBadge" hidden></span></button>
+        <button class="hub-tile hub-plate" data-go="news" data-hub="news">
+          <span class="hub-label">НОВОСТИ</span><span class="road-badge" id="homeNewsBadge" hidden></span></button>
+      </div>
+      <div class="hub-side hub-side--r">
+        <button class="hub-tile hub-plate" id="homeFriends" data-hub="friends" data-requires="net">
+          <span class="hub-label">ДРУЗЬЯ</span><span class="road-badge road-badge--green" id="homeFriendsBadge" hidden></span></button>
+        <button class="hub-tile hub-plate" id="homeInbox" data-hub="inbox">
+          <span class="hub-label">ПОЧТА</span><span class="road-badge" id="homeInboxBadge" hidden></span></button>
+        <button class="hub-tile hub-plate" id="homeChat" data-hub="chat" data-requires="chat">
+          <span class="hub-label">ЧАТ</span><span class="road-badge road-badge--green" id="homeChatBadge" hidden></span></button>
+      </div>
+
+      <!-- Три места в ряд: ты в середине, по бокам друзья из комнаты или
+           «+», который зовёт их. Над каждым — ранг, трофеи и сила бойца. -->
+      <div class="hub-slot hub-slot--a" id="homeSlotA"></div>
+      <div class="hub-slot hub-slot--me">
+        <button class="hub-id" data-go="heroes" aria-label="Сменить бойца">
+          <span class="id-rank" id="homeRank"></span>
+          <span class="hub-id-tro" id="homeHeroTrophies"></span>
+          <span class="hub-id-pw"><small>СИЛА</small><b id="homeLevel">1</b></span>
+          <span class="id-slot id-slot--star" data-icon="star"
+                title="Звёздная сила — с 9-го уровня"></span>
+        </button>
+        <canvas id="homeHero" data-go="heroes"></canvas>
+        <span class="hub-talk" id="homeTalk" hidden></span>
+        <span class="hub-state" id="homeState" hidden></span>
+      </div>
+      <div class="hub-slot hub-slot--b" id="homeSlotB"></div>
+
+      <button class="hub-pass" data-go="pass">
+        <span class="hub-pass-body">
+          <span class="hub-pass-xp"><span class="hub-pass-bar"><i id="homePassProgress"></i><span id="homePassXp"></span></span><b id="homePassLevel">1</b></span>
+        </span>
+        <span class="hub-ticket" data-icon="pass"></span>
+        <span class="hub-pass-title">AZURE PASS</span>
+        <span class="road-badge" id="homePassBadge" hidden></span>
+      </button>
+
+      <button class="hub-event hub-plate" id="eventCard">
+        <span class="hub-strip">Нажми, чтобы сменить режим ›</span>
+        <span class="hub-event-card">
+          <span class="hub-thumb" id="eventThumb"></span>
+          <span class="hub-event-txt"><b id="eventName"></b><small id="eventMap"></small></span>
+        </span>
+      </button>
+
+      <!-- Серия выбранного бойца — огонёк слева от выбора режима; что даст
+           следующая победа, подсказывает ui/menu.js. -->
+      <button class="hub-fire" id="homeStreak" type="button">
+        <span class="hub-fire-in"><span id="homeStreakIcon"></span><b id="homeStreakCount">0</b></span>
+        <span class="hub-fire-tip" id="homeStreakTip" role="tooltip"></span>
+      </button>
+
+      <div class="hub-play">
+        <!-- Награды за победы дня: полоса над кнопкой боя, плашка по нажатию (ui/daily.js). -->
+        <div class="hub-daily" id="homeDaily"></div>
+        <button class="btn btn--gold btn--play" id="play">В БОЙ</button>
+      </div>
+
+      <button class="home-drawer-scrim" id="drawerScrim" aria-label="Закрыть меню"
+              aria-hidden="true" tabindex="-1"></button>
+      <!-- В меню — только то, чего нет на самом экране: всё, у чего есть
+           своя плитка или карточка, отсюда убрано. -->
+      <aside class="home-drawer" id="homeDrawer" aria-hidden="true" inert>
+        <!-- Аккаунт: гость или логин (ui/account-ui.js). -->
+        <div class="acct" id="acctCard" data-requires="accounts"></div>
+        <!-- Порядок по частоте: то, что нужно каждому, — сверху; тренировочная
+             площадка и редактор карт — внизу. -->
+        <div class="hub-grid">
+          <button class="hub-item hub-plate" data-go="settings" data-icon="settings"><span>НАСТРОЙКИ</span></button>
+          <button class="hub-item hub-plate" data-go="controls" data-icon="controls"><span>УПРАВЛЕНИЕ</span></button>
+          <button class="hub-item hub-plate" data-go="battlelog" data-icon="news"><span>ЖУРНАЛ БОЁВ</span></button>
+          <button class="hub-item hub-plate" data-go="leaders" data-icon="trophy" data-requires="leaderboard"><span>ЛИДЕРЫ</span></button>
+          <button class="hub-item hub-plate" id="training" data-icon="target"><span>ОБУЧЕНИЕ</span></button>
+          <button class="hub-item hub-plate" data-go="maps" data-icon="map"><span>РЕДАКТОР КАРТ</span></button>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- выбор режима -->
+  <section id="s-modes" class="screen hidden">
+    <div class="bar" data-bar="Выбор режима"></div>
+    <!-- Карточки лентой вбок, по две в столбце: новый режим — ещё одна
+         карточка в хвосте ленты, а не новая раскладка сетки. Время до смены
+         карт (world/rotation.js) — одно, под лентой. Окна «О режиме»
+         и выбора одиночного/парного — слоями поверх ленты (ui/menu.js). -->
+    <div class="mc-stage">
+      <div class="mc-scroll" id="modeScroll"><div class="mc-grid" id="modeGrid"></div></div>
+      <!-- «Туман» у правого края: он сам говорит, что за краем есть ещё
+           карточки, и кнопок-стрелок не нужно. Гаснет на последнем экране. -->
+      <div class="mc-fade" id="modeFade" aria-hidden="true"></div>
+    </div>
+    <div class="mc-foot"><span class="mc-dots" id="modeDots" aria-hidden="true"></span><span class="mc-time" id="modeTime"></span></div>
+    <div class="mc-over" id="modeInfo" hidden></div>
+    <div class="mc-over" id="modePick" hidden></div>
+  </section>
+
+  <!-- сетка бойцов -->
+  <section id="s-heroes" class="screen hidden">
+    <div class="bar" data-bar="Бойцы"></div>
+    <div class="body"><div class="tabs tabs--heroes" id="heroSort"></div><div class="grid grid--heroes" id="heroGrid"></div></div>
+  </section>
+
+  <!-- карточка бойца -->
+  <section id="s-hero" class="screen hidden">
+    <div class="bar" data-bar=""></div>
+    <div class="body"><div class="detail" id="heroDetail"></div></div>
+  </section>
+
+  <!-- карты: на чём играется каждый режим. Отсюда же открывается редактор -->
+  <section id="s-maps" class="screen hidden">
+    <div class="bar" data-bar="Редактор карт"></div>
+    <div class="body">
+      <div class="tabs" id="mapTabs"></div>
+      <div class="row row--tools" id="mapTools"></div>
+      <div class="grid grid--maps" id="mapGrid"></div>
+    </div>
+  </section>
+
+  <!-- настройки -->
+  <section id="s-settings" class="screen hidden">
+    <div class="bar" data-bar="Настройки"></div>
+    <div class="body"><div class="rows" id="settingsRows"></div></div>
+  </section>
+
+  <!-- Админ-панель: игроки сервера, журнал и выдача себе. Вход — долгим
+       нажатием на «Настройки», собирает src/ui/admin.js -->
+  <section id="s-admin" class="screen hidden">
+    <div class="bar" data-bar="Админ-панель"></div>
+    <div class="body"><div class="rows" id="adminBox"></div></div>
+  </section>
+
+  <!-- Друзья по тегу и вход в комнату по коду. Собирает src/ui/friends.js -->
+  <section id="s-friends" class="screen hidden">
+    <div class="bar" data-bar="Друзья"></div>
+    <div class="body"><div class="fr" id="friendsBox"></div></div>
+  </section>
+
+  <!-- Игра с друзьями через сервер матчей: комната по коду. Собирает
+       src/ui/netroom.js -->
+  <section id="s-net" class="screen hidden">
+    <div class="bar" data-bar="Комната"></div>
+    <div class="body"><div class="rows" id="netBox"></div></div>
+  </section>
+
+  <!-- управление -->
+  <section id="s-controls" class="screen hidden">
+    <div class="bar" data-bar="Управление"></div>
+    <div class="body"><div class="rows" id="controlsRows"></div></div>
+  </section>
+
+  <!-- Результат матча: два кадра одного экрана. Слоты команд, карточки и
+       бойца собирает src/ui/results.js, награду заполняет меню. -->
+  <section id="s-result" class="screen result hidden">
+    <div class="res-red" aria-hidden="true"></div>
+    <header class="res-head">
+      <h1 id="resTitle"></h1>
+      <div class="res-mode" id="resMode"></div>
+    </header>
+    <div class="res-team" id="resTeam"></div>
+    <div class="res-floor" aria-hidden="true"></div>
+    <div class="res-hero" id="resHero"></div>
+    <button class="btn res-next" id="resNext">ДАЛЕЕ</button>
+    <div class="res-rank">
+      <div class="res-gain" id="resGain" hidden></div>
+      <div class="res-ladder" id="resLadder" hidden></div>
+      <div class="res-mastery" id="resMastery" hidden></div>
+      <div class="res-me" id="resMe"></div>
+      <div class="res-quests">
+        <div class="quest-result" id="questResult" hidden></div>
+      </div>
+      <!-- Видео за монеты после каждого пятого матча (ui/resultrank.js); только там, где площадка даёт видео -->
+      <div class="res-plaque" id="resPlaque" hidden></div>
+      <div class="res-actions">
+        <button class="btn btn--gold" id="again">ЕЩЁ РАЗ</button>
+        <button class="btn" id="toMenu">ВЫХОД</button>
+      </div>
+      <!-- Журнал связи файлом, чтобы было что показать, если дёргало
+           (net/netlog.js). Виден, если есть хоть один сетевой бой. -->
+      <button class="res-netlog" id="netLog" type="button" hidden><span class="res-netlog-ico" aria-hidden="true">⬇</span> Скачать журнал сети</button>
+    </div>
+  </section>
+
+  <!-- Короткий экран поиска отделяет выбор режима от старта боя: матч не
+       начинается внезапно, а кнопку отмены легко найти в привычном углу. -->
+  <section id="s-search" class="screen matchmaking hidden" aria-live="polite">
+    <div class="match-count"><small>ИГРОКОВ НАЙДЕНО</small><strong id="searchPlayers">1 / 10</strong></div>
+    <div class="match-center">
+      <div class="match-star" aria-hidden="true">✦</div>
+      <span id="searchMode">ПОИСК ИГРЫ</span>
+      <b>ИЩЕМ СОПЕРНИКОВ…</b>
+    </div>
+    <button class="btn btn--ghost" id="searchCancel">ОТМЕНИТЬ</button>
+  </section>
+
+  <!-- Сетевой бой: сервер отдал бойца боту за бездействие (protocol.js, AFK).
+       Поверх идущего боя, а не вместо него: видно, что бой продолжается. -->
+  <section id="afk" class="screen afk hidden" role="dialog" aria-modal="true" aria-labelledby="afkTitle">
+    <div class="panel afk-box">
+      <h2 id="afkTitle">ТЫ ОТОШЁЛ</h2>
+      <p id="afkText"></p>
+      <div class="afk-actions">
+        <button class="btn btn--gold" id="afkBack">ВЕРНУТЬСЯ В БОЙ</button>
+        <button class="btn" id="afkMenu">В МЕНЮ</button>
+      </div>
+    </div>
+  </section>
+
+  </div>
+
+  <!-- редактор карт: разметку собирает src/ui/editor/index.js -->
+  <section id="s-editor" class="screen hidden"></section>
+
+  <!-- Экран загрузки — один на старт игры и на переход в бой. На старте он
+       виден сразу, ещё до первого скрипта: data-boot, подпись этапа и 0%.
+       Сцену и логотип дорисовывает src/boot.js, полосу двигает настоящая
+       загрузка (ui/bootscreen.js); перед боем её двигает ui/transition.js. -->
+  <section id="matchLoading" class="match-loading" data-boot aria-label="Загрузка">
+    <div id="matchLoadingArt" class="match-loading__art" aria-hidden="true"></div>
+    <div id="matchLoadingLogo" class="match-loading__logo" role="img" aria-label="AzureStars"></div>
+    <p id="matchLoadingVersion" class="match-loading__version" aria-hidden="true"></p>
+    <p id="matchLoadingStage" class="match-loading__stage" aria-live="polite">Загружаем игру…</p>
+    <div id="matchLoadingBar" class="match-loading__bar" role="progressbar"
+      aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div id="matchLoadingFill" class="match-loading__fill"></div>
+      <span id="matchLoadingPercent" class="match-loading__percent">0%</span>
+    </div>
+  </section>
+
+  <script type="module" src="./src/boot.js"></script>
 </body>
 </html>
